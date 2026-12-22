@@ -39,7 +39,7 @@ input,select{width:100%;min-width:0;padding:8px;border:1px solid var(--ln);borde
 </head>
 <body>
 <header><h1>Lugar de Mãe</h1><p>Gestão de boletos e entregas</p></header>
-<nav><button data-t="painel">Painel</button><button data-t="boletos">Boletos</button><button data-t="entregas">Entregas</button><button data-t="vendas">Vendas</button><button data-t="clientes">Clientes</button><button id="sair">Sair</button></nav>
+<nav><button data-t="painel">Painel</button><button data-t="boletos">Boletos</button><button data-t="entregas">Entregas</button><button data-t="clientes">Clientes</button><button data-t="vendas">Vendas</button><button id="sair">Sair</button></nav>
 <main><p id="msg" role="status">Carregando…</p>
 <form id="login" hidden><label>E-mail<input name="email" type="email" required autocomplete="email"></label><label>Senha<input name="senha" type="password" minlength="8" required autocomplete="current-password"></label><button class="go" value="entrar">Entrar</button><button value="cadastrar">Criar cadastro</button></form><button id="aviso" hidden></button><div id="view"></div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -54,17 +54,19 @@ const day=d=>Math.round((new Date(d+'T00:00')-new Date().setHours(0,0,0,0))/864e
 const brl=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const F={boletos:[['nome','Fornecedor ou cliente','text'],['tipo','Tipo',['A pagar','A receber']],['cat','Categoria',['Mercadorias','Água','Energia','Telefone/Internet','Aluguel','Impostos','Salários','Outros']],['valor','Valor (R$)','number'],['data','Vencimento','date']],
 vendas:[['nome','Nome do cliente','text'],['cpf','CPF','text'],['endereco','Endereço','text'],['pagamento','Forma de pagamento',['Pix','Cartão de crédito','Cartão de débito','Boleto','Dinheiro','Outro']],['data','Data da venda','date']],
-entregas:[['nome','Cliente','text'],['produto','Produto','text'],['pedido','Nº do pedido','text'],['data','Prazo de entrega','date']]};
+entregas:[['nome','Cliente','text'],['bebe','Nome do bebê','text'],['parto','Previsão de parto','text'],['contato','Contato','tel'],['compra','Data da compra','date'],['produto','Produto para encomenda','text'],['pedido','Nº do pedido','text'],['sit','Situação do produto',['','PENDENTE','ENCOMENDADO','CHEGOU','ENTREGUE','ASSISTÊNCIA','PRONTA ENTREGA']],['data','Data prevista para entrega','date'],['entrega','Situação da entrega',['','PENDENTE','ENCOMENDADO','CHEGOU','ENTREGUE','ASSISTÊNCIA','PRONTA ENTREGA']],['obs','Observações','text']]};
 let sb=null,papel=null;
 async function load(){
  const gestor=papel==='gestor';
  const r=await Promise.all([sb.from('vendas').select('*, clientes(nome,cpf,endereco)'),
   sb.from('clientes').select(),
-  ...(gestor?[sb.from('boletos').select(),sb.from('entregas').select()]:[])]);
+  sb.from('entregas').select(),
+  ...(gestor?[sb.from('boletos').select()]:[])]);
  const erro=r.find(x=>x.error);if(erro)throw erro.error;
- data.vendas=r[0].data.map(v=>({...v,...v.clientes,produto:v.itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)})`).join('; ')}));
+ data.vendas=r[0].data.map(v=>({...v,...v.clientes,produto:v.itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''})`).join('; ')}));
  data.clientes=r[1].data;
- if(gestor){data.boletos=r[2].data.map(x=>x.dados);data.entregas=r[3].data.map(x=>x.dados)}
+ data.entregas=r[2].data.map(x=>x.dados);
+ if(gestor)data.boletos=r[3].data.map(x=>x.dados)
 }
 async function save(k,item,remove){
  try{
@@ -75,7 +77,31 @@ async function save(k,item,remove){
   await load();return true
  }catch(e){$('#msg').textContent='Não foi possível salvar: '+e.message;return false}
 }
+function rowEntrega(x){
+ const atras=!x.feito&&x.data&&day(x.data)<0,r=el('div','','item'+(x.feito?' done':atras?' late':'')),d=el('div'),dm=s=>s.split('-').reverse().join('/');
+ d.append(el('b',x.nome),el('small',x.produto+(x.pedido?', pedido '+x.pedido:'')),
+  el('small',`Produto: ${x.sit||'sem situação'}. Entrega: ${x.entrega||(x.feito?'ENTREGUE':'sem situação')}`),
+  el('small',x.data?`Previsão: ${dm(x.data)}${atras?' (atrasado)':''}`:'Sem data prevista'));
+ const extra=[x.bebe&&'Bebê: '+x.bebe,x.parto&&'Parto: '+x.parto,x.contato&&'Contato: '+x.contato,x.compra&&'Compra: '+dm(x.compra),x.obs].filter(Boolean).join('. ');
+ if(extra)d.append(el('small',extra));
+ const situacao=(campo,rotulo)=>{
+  const l=el('label',rotulo),s=el('select');
+  ['','PENDENTE','ENCOMENDADO','CHEGOU','ENTREGUE','ASSISTÊNCIA','PRONTA ENTREGA'].forEach(v=>{const o=el('option',v||'Sem situação');o.value=v;s.append(o)});
+  s.value=x[campo]||'';l.append(s);r.append(l);
+  s.onchange=async()=>{s.disabled=true;if(await rpc('alterar_status',{pedido:x.id,campo,valor:s.value})){draw();$('#msg').textContent='Situação atualizada.'}else{s.value=x[campo]||'';s.disabled=false}}
+ };
+ r.append(d);situacao('sit','Produto');situacao('entrega','Entrega');
+ if(papel==='gestor'){
+  const ed=el('button','Editar'),del=el('button','Excluir');
+  ed.onclick=()=>{tab='entregas';edit=x;draw(true);scrollTo(0,0)};
+  del.onclick=async()=>{if(del.textContent==='Excluir'){del.textContent='Confirmar exclusão';return}await save('entregas',x,true);draw()};
+  r.append(ed,del)
+ }
+ return r
+}
+let filtro='',termo='';
 function row(k,x){
+ if(k==='entregas')return rowEntrega(x);
  if(k==='vendas'){
   const r=el('div','','item'),d=el('div'),ed=el('button','Editar'),del=el('button','Excluir');
   d.append(el('b',x.nome),el('small',`CPF ${x.cpf}, ${x.endereco}`),el('small',x.produto),el('small',`${x.data.split('-').reverse().join('/')}, ${x.pagamento}, ${brl(x.valor)}`));
@@ -96,8 +122,16 @@ function list(v,k,items,title,empty){
  v.append(el('h2',title));
  if(k==='boletos'){const b=el('button','Levar vencimentos para a agenda','go');b.onclick=agenda;v.append(b)}
  const box=el('div');box.dataset.k=k;
- items.sort((a,b)=>(!!a.feito-!!b.feito)||a.data.localeCompare(b.data));
- items.length?items.forEach(x=>box.append(row(k==='dia'?'boletos':k,x))):box.append(el('p',empty));v.append(box)
+ items.sort((a,b)=>(!!a.feito-!!b.feito)||(a.data||'9999').localeCompare(b.data||'9999'));
+ const pintar=l=>{box.replaceChildren();l.length?l.forEach(x=>box.append(row(k==='dia'?'boletos':k,x))):box.append(el('p',empty))};
+ if(k==='entregas'&&tab==='entregas'){
+  const bar=el('div','','linha'),busca=el('input'),sel=el('select');busca.type='search';busca.placeholder='Buscar cliente, bebê ou produto';busca.value=termo;
+  [['','Todas'],['abertos','Em aberto'],...['PENDENTE','ENCOMENDADO','CHEGOU','ENTREGUE','ASSISTÊNCIA','PRONTA ENTREGA'].map(s=>[s,s])].forEach(([val,t])=>{const o=el('option',t);o.value=val;sel.append(o)});sel.value=filtro;
+  const aplicar=()=>{filtro=sel.value;termo=busca.value;const q=termo.toLowerCase();
+   pintar(items.filter(x=>(!filtro||(filtro==='abertos'?!x.feito:x.sit===filtro||x.entrega===filtro))&&`${x.nome} ${x.bebe||''} ${x.produto}`.toLowerCase().includes(q)))};
+  busca.oninput=sel.onchange=aplicar;bar.append(busca,sel);v.append(bar);aplicar()
+ }else pintar(items);
+ v.append(box)
 }
 const semAcento=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function buscaCliente(f){
@@ -119,7 +153,7 @@ function form(k){
  for(const[n,t,type]of F[k]){
   const l=el('label',t),i=el(Array.isArray(type)?'select':'input');i.name=n;
   if(Array.isArray(type))type.forEach(o=>i.append(el('option',o)));
-  else{i.type=type;i.required=n!=='pedido';if(type==='number'){i.step='0.01';i.min='0'}}
+  else{i.type=type;i.required=k==='entregas'?['nome','produto'].includes(n):n!=='pedido';if(type==='number'){i.step='0.01';i.min='0'}}
   if(edit)i.value=edit[n]??(n==='cat'?'Outros':'');l.append(i);f.append(l)
  }
  if(k==='vendas')buscaCliente(f);
@@ -132,6 +166,9 @@ function form(k){
   const soma=()=>{const t=cent(rows.reduce((s,r)=>s+cent(r.q.value*r.p.value),0)+Number(ajuste.value));tot.textContent='Total da venda: '+brl(t);return t};
   const add=it=>{
    const d=el('div','','linha'),r={n:campo(d,'Produto','text',it.nome),q:campo(d,'Quantidade','number',it.qtd),p:campo(d,'Preço unitário (R$)','number',it.preco)},x=el('button','Remover');
+   const lt=el('label','Disponibilidade'),st=el('select');
+   [['','Escolha'],['Pronta entrega','Pronta entrega'],['Pedido','Pedido']].forEach(([v,t])=>{const o=el('option',t);o.value=v;st.append(o)});
+   st.required=true;st.value=it.tipo||'';lt.append(st);d.append(lt);r.t=st;
    r.n.required=r.q.required=r.p.required=true;r.q.step='any';r.p.step='any';r.q.min='0.001';r.p.min='0';x.type='button';
    x.onclick=()=>{if(rows.length>1){rows.splice(rows.indexOf(r),1);d.remove();soma()}};
    d.append(x);rows.push(r);linhas.append(d)
@@ -140,12 +177,13 @@ function form(k){
   (edit?.itens||[{nome:edit?.produto||'',qtd:1,preco:edit?.valor??''}]).forEach(add);
   mais.onclick=()=>{add({nome:'',qtd:1,preco:''});soma()};
   box.oninput=soma;box.append(linhas,mais,aj,tot);soma();f.append(box);
-  venda=()=>{const itens=rows.map(r=>({nome:r.n.value,qtd:Number(r.q.value),preco:Number(r.p.value)}));
-   return{itens,ajuste:Number(ajuste.value),valor:soma(),produto:itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)})`).join('; ')}}
+  venda=()=>{const itens=rows.map(r=>({nome:r.n.value,qtd:Number(r.q.value),preco:Number(r.p.value),tipo:r.t.value}));
+   return{itens,ajuste:Number(ajuste.value),valor:soma(),produto:itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''})`).join('; ')}}
  }
  const b=el('button',id?'Salvar alterações':k==='boletos'?'Adicionar boleto':k==='vendas'?'Registrar venda':'Adicionar entrega','go');b.disabled=!ready;f.append(b);
  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;
   const item={...(edit||{}),...Object.fromEntries(new FormData(f)),...(venda?venda():{}),id:id||Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
+  if(k==='entregas')item.feito=item.entrega==='ENTREGUE'||(!item.entrega&&item.sit==='ENTREGUE');
   if(await save(k,item)){edit=null;draw(true)}else b.disabled=false};
  if(k==='boletos'&&!id){
   const tl=el('label','Tipo das notas importadas'),sel=el('select');
@@ -339,7 +377,7 @@ function draw(full){
  if(tab==='clientes')return telaClientes($('#view'),full);
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tab));
  const v=$('#view'),old=!full&&v.querySelector('form');
- const f=tab==='painel'?null:old||form(tab);
+ const f=tab==='painel'||(tab==='entregas'&&papel!=='gestor')?null:old||form(tab);
  if(old){[...v.children].forEach(c=>c!==old&&c.remove());old.querySelector('.go').disabled=!ready}else v.replaceChildren(...(f?[f]:[]));
  if(tab==='painel'){
   const open=k=>data[k].filter(x=>!x.feito),soon=k=>open(k).filter(x=>day(x.data)<=7);
@@ -350,7 +388,7 @@ function draw(full){
   calendario(v);
   list(v,'boletos',soon('boletos'),'Boletos atrasados ou dos próximos 7 dias','Nenhum boleto urgente.');
   list(v,'entregas',soon('entregas'),'Entregas atrasadas ou dos próximos 7 dias','Nenhuma entrega urgente.')
- }else list(v,tab,[...data[tab]],tab==='boletos'?'Todos os boletos':tab==='vendas'?'Todas as vendas':'Todas as entregas','Nada cadastrado ainda. Preencha o formulário acima.')
+ }else list(v,tab,[...data[tab]],tab==='boletos'?'Todos os boletos':tab==='vendas'?'Todas as vendas':'Todas as entregas',tab==='entregas'&&papel!=='gestor'?'Nenhum pedido cadastrado ainda.':'Nada cadastrado ainda. Preencha o formulário acima.')
 }
 document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=async()=>{tab=b.dataset.t;edit=null;editCli=null;draw(true);try{await load();draw()}catch(e){$('#msg').textContent='Não foi possível atualizar os dados.'}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&papel)load().then(()=>draw()).catch(()=>{})});
@@ -360,8 +398,8 @@ async function entrar(){
  if(!session)return tela(false);
  const {data:p,error}=await sb.from('perfis').select('papel').eq('id',session.user.id).single();
  if(error||p.papel==='pendente'){await sb.auth.signOut();return tela(false,error?'Não foi possível verificar o acesso.':'Cadastro recebido. Aguarde a liberação do gestor.')}
- papel=p.papel;tab=papel==='gestor'?'painel':'vendas';
- document.querySelectorAll('nav [data-t]').forEach(b=>b.hidden=papel!=='gestor'&&!['vendas','clientes'].includes(b.dataset.t));
+ papel=p.papel;tab=papel==='gestor'?'painel':'clientes';
+ document.querySelectorAll('nav [data-t]').forEach(b=>b.hidden=papel!=='gestor'&&!['vendas','clientes','entregas'].includes(b.dataset.t));
  try{await load()}catch(e){return tela(false,'Não foi possível carregar os dados: '+e.message)}
  ready=true;tela(true);draw(true)
 }
