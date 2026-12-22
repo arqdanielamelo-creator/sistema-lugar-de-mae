@@ -30,16 +30,20 @@ input,select{width:100%;min-width:0;padding:8px;border:1px solid var(--ln);borde
 #msg{color:var(--mu)}
 .itens{grid-column:1/-1;display:grid;gap:8px}.linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;border-bottom:1px solid var(--ln);padding-bottom:8px}.itens output{font:600 20px Poppins,sans-serif}
 .alerta{background:#b3261e;color:#fff;border-radius:12px;padding:14px;margin-bottom:12px}.alerta b{display:block;font:600 19px Poppins,sans-serif}
-.cab{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:20px 0 8px;text-transform:capitalize}
+.cab{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:20px 0 8px}.cab b::first-letter{text-transform:uppercase}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.cal button{min-height:54px;padding:2px;border-radius:8px;border-color:var(--ln)}
 .cal button small{display:block;font-size:11px}.cal .tem{background:var(--am);color:#2c2c2c;font-weight:600}.cal .hoje{border:3px solid var(--ol)}.cal .venceu{background:#b3261e;color:#fff;font-weight:600}.cal [aria-pressed=true]{outline:3px solid var(--me)}
 #aviso{width:100%;margin-bottom:12px;background:var(--me);color:#2c2c2c}.item a{color:var(--tx)}
 .busca{grid-column:1/-1;display:grid;gap:6px}.busca button{text-align:left;border-radius:8px}
+nav{flex-wrap:wrap}nav button{min-width:max-content;padding:12px 8px}
+:root{--barra:#767544}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--barra:#a3a25c}}:root[data-theme=dark]{--barra:#a3a25c}
+.trilho{height:14px;border-radius:4px;background:var(--ln);overflow:hidden;margin:10px 0}.trilho i{display:block;height:100%;background:var(--barra);border-radius:0 4px 4px 0}
+.dia{display:grid;grid-template-columns:4.5em minmax(0,1fr) minmax(8.5em,auto);gap:8px;align-items:center;padding:4px 0}.dia i{display:block;height:14px;background:var(--barra);border-radius:0 4px 4px 0}.dia span:last-child{text-align:right}
 </style>
 </head>
 <body>
 <header><h1>Lugar de Mãe</h1><p>Gestão de boletos e entregas</p></header>
-<nav><button data-t="painel">Painel</button><button data-t="boletos">Boletos</button><button data-t="entregas">Entregas</button><button data-t="clientes">Clientes</button><button data-t="vendas">Vendas</button><button id="sair">Sair</button></nav>
+<nav><button data-t="painel">Painel</button><button data-t="dashboard">Dashboard</button><button data-t="boletos">Boletos</button><button data-t="entregas">Entregas</button><button data-t="clientes">Clientes</button><button data-t="vendas">Vendas</button><button id="sair">Sair</button></nav>
 <main><p id="msg" role="status">Carregando…</p>
 <form id="login" hidden><label>E-mail<input name="email" type="email" required autocomplete="email"></label><label>Senha<input name="senha" type="password" minlength="8" required autocomplete="current-password"></label><button class="go" value="entrar">Entrar</button><button value="cadastrar">Criar cadastro</button></form><button id="aviso" hidden></button><div id="view"></div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -370,11 +374,37 @@ async function rpc(nome,args){
  catch(e){$('#msg').textContent='Não foi possível salvar: '+e.message;return false}
 }
 const salvarCliente=c=>rpc('salvar_cliente',{c}),marcarContato=c=>rpc('marcar_contato',{doc:c.cpf,dia:hojeISO()});
+const META=60000;let mesDash=0;
+function dashboard(v){
+ const n=new Date(),ini=new Date(n.getFullYear(),n.getMonth()+mesDash,1),chave=`${ini.getFullYear()}-${String(ini.getMonth()+1).padStart(2,'0')}`;
+ const mesV=data.vendas.filter(x=>x.data.startsWith(chave)),total=Math.round(mesV.reduce((s,x)=>s+Number(x.valor),0)*100)/100,falta=META-total,pct=total/META*100;
+ const cab=el('div','','cab'),ant=el('button','Anterior'),prox=el('button','Próximo');
+ cab.append(ant,el('b',ini.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})),prox);
+ ant.onclick=()=>{mesDash--;draw()};prox.onclick=()=>{mesDash++;draw()};prox.disabled=mesDash>=0;
+ const sum=el('div');sum.id='sum';
+ for(const[t,val]of[['Vendido no mês',brl(total)],[falta>0?'Falta para a meta':'Meta batida! Acima da meta',brl(Math.abs(falta))],['Quantidade de vendas',String(mesV.length)]]){const c=el('p',t);c.prepend(el('b',val));sum.append(c)}
+ const tr=el('div','','trilho'),fill=el('i');fill.style.width=Math.min(pct,100)+'%';tr.append(fill);tr.setAttribute('role','img');
+ const legenda=`${pct.toLocaleString('pt-BR',{maximumFractionDigits:1})}% da meta de ${brl(META)}`;tr.setAttribute('aria-label',legenda);
+ v.replaceChildren(cab,sum,tr,el('small',legenda));
+ if(!mesV.length){v.append(el('p','Nenhuma venda registrada neste mês.'));return}
+ const somar=chaveDe=>mesV.reduce((m,x)=>{const k=chaveDe(x),a=m.get(k)||{q:0,v:0};a.q++;a.v+=Number(x.valor);return m.set(k,a)},new Map());
+ const semana=somar(x=>new Date(x.data+'T12:00').getDay()),max=Math.max(...[...semana.values()].map(a=>a.q));
+ v.append(el('h2','Movimento por dia da semana'));
+ ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].forEach((nome,i)=>{
+  const a=semana.get(i)||{q:0,v:0},l=el('div','','dia'),espaco=el('span'),b=el('i');b.style.width=a.q/max*100+'%';espaco.append(b);
+  l.title=`${nome}: ${a.q} venda(s), ${brl(a.v)}`;l.append(el('span',nome),espaco,el('span',`${a.q} venda${a.q===1?'':'s'}`));v.append(l)
+ });
+ v.append(el('h2','Datas mais movimentadas'));
+ [...somar(x=>x.data)].sort((a,b)=>b[1].q-a[1].q||b[1].v-a[1].v).slice(0,5).forEach(([d,a])=>{
+  const r=el('div','','item'),c=el('div');c.append(el('b',d.split('-').reverse().join('/')),el('small',`${a.q} venda${a.q===1?'':'s'}, ${brl(a.v)}`));r.append(c);v.append(r)
+ })
+}
 function draw(full){
  if(!papel)return;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tab));
  avisoClientes();
  if(tab==='clientes')return telaClientes($('#view'),full);
+ if(tab==='dashboard')return dashboard($('#view'));
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tab));
  const v=$('#view'),old=!full&&v.querySelector('form');
  const f=tab==='painel'||(tab==='entregas'&&papel!=='gestor')?null:old||form(tab);
