@@ -34,6 +34,7 @@ input,select{width:100%;min-width:0;padding:8px;border:1px solid var(--ln);borde
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.cal button{min-height:54px;padding:2px;border-radius:8px;border-color:var(--ln)}
 .cal button small{display:block;font-size:11px}.cal .tem{background:var(--am);color:#2c2c2c;font-weight:600}.cal .hoje{border:3px solid var(--ol)}.cal .venceu{background:#b3261e;color:#fff;font-weight:600}.cal [aria-pressed=true]{outline:3px solid var(--me)}
 #aviso{width:100%;margin-bottom:12px;background:var(--me);color:#2c2c2c}.item a{color:var(--tx)}
+.busca{grid-column:1/-1;display:grid;gap:6px}.busca button{text-align:left;border-radius:8px}
 </style>
 </head>
 <body>
@@ -98,6 +99,21 @@ function list(v,k,items,title,empty){
  items.sort((a,b)=>(!!a.feito-!!b.feito)||a.data.localeCompare(b.data));
  items.length?items.forEach(x=>box.append(row(k==='dia'?'boletos':k,x))):box.append(el('p',empty));v.append(box)
 }
+const semAcento=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function buscaCliente(f){
+ const box=el('div','','busca'),l=el('label','Buscar cliente (código ou nome)'),i=el('input'),res=el('div','','busca');i.type='search';i.autocomplete='off';
+ let achados=[];
+ const escolher=c=>{for(const n of['nome','cpf','endereco'])f.elements[n].value=c[n]||'';i.value=`${c.codigo} - ${c.nome}`;res.replaceChildren(el('small','Cliente selecionado.'))};
+ i.oninput=()=>{
+  const q=semAcento(i.value.trim());
+  achados=!q?[]:data.clientes.filter(c=>/^\d+$/.test(q)?String(c.codigo).startsWith(q):semAcento(c.nome).includes(q))
+   .sort((a,b)=>(String(b.codigo)===q)-(String(a.codigo)===q)||a.nome.localeCompare(b.nome)).slice(0,6);
+  res.replaceChildren(...achados.map(c=>{const b=el('button',`${c.codigo} - ${c.nome}, CPF ${c.cpf}`);b.type='button';b.onclick=()=>escolher(c);return b}));
+  if(q&&!achados.length)res.append(el('small','Nenhum cliente encontrado. Preencha os dados abaixo.'))
+ };
+ i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(achados.length)escolher(achados[0])}};
+ l.append(i);box.append(l,res);f.prepend(box)
+}
 function form(k){
  const f=el('form'),id=edit?.id;
  for(const[n,t,type]of F[k]){
@@ -106,6 +122,7 @@ function form(k){
   else{i.type=type;i.required=n!=='pedido';if(type==='number'){i.step='0.01';i.min='0'}}
   if(edit)i.value=edit[n]??(n==='cat'?'Outros':'');l.append(i);f.append(l)
  }
+ if(k==='vendas')buscaCliente(f);
  let venda=null;
  if(k==='vendas'){
   const box=el('div','','itens'),linhas=el('div','','itens'),tot=el('output'),mais=el('button','Adicionar produto');mais.type='button';
@@ -276,7 +293,7 @@ function formCliente(){
   b.disabled=true;
   const item={...c,...v,cpf,id:cpf,nascimento:v.nascimento||null,ultimo_contato:c.ultimo_contato||hojeISO(),
    filhos:filhos.map(r=>({nome:r.n.value.trim(),nascimento:r.d.value})).filter(x=>x.nome||x.nascimento)};
-  if(await salvarCliente(item)){editCli=null;draw(true);$('#msg').textContent='Cliente salvo.'}else b.disabled=false
+  if(await salvarCliente(item)){editCli=null;draw(true);$('#msg').textContent='Cliente salvo. Código: '+(data.clientes.find(x=>x.cpf===cpf)?.codigo??'-')}else b.disabled=false
  };
  return f
 }
@@ -285,7 +302,7 @@ function telaClientes(v,full){
  if(old)[...v.children].forEach(c=>c!==old&&c.remove());else v.replaceChildren(f);
  const card=c=>{
   const venceu=proximo(c)<=hojeISO(),r=el('div','','item'+(venceu?' late':'')),d=el('div');
-  d.append(el('b',c.nome),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}, ${c.endereco||''}`));
+  d.append(el('b',c.codigo?`${c.codigo} - ${c.nome}`:c.nome),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}, ${c.endereco||''}`));
   if(c.nascimento)d.append(el('small','Nascimento: '+br(c.nascimento)));
   (c.filhos||[]).forEach(x=>d.append(el('small',`Filho(a): ${x.nome}${x.nascimento?', nascido(a) em '+br(x.nascimento):''}`)));
   d.append(el('small',venceu?`Hora de dar um oi (desde ${br(proximo(c))})`:`Próximo contato: ${br(proximo(c))}`));r.append(d);
