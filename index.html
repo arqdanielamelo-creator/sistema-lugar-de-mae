@@ -87,7 +87,7 @@ async function save(k,item,remove){
 }
 function rowEntrega(x){
  const atras=!x.feito&&x.data&&day(x.data)<0,r=el('div','','item'+(x.feito?' done':atras?' late':'')),d=el('div'),dm=s=>s.split('-').reverse().join('/');
- d.append(el('b',x.nome),el('small',x.produto+(x.pedido?', pedido '+x.pedido:'')),
+ d.append(el('b',x.nome),...(x.endereco?[el('small','Local: '+x.endereco)]:[]),el('small','Itens: '+x.produto+(x.pedido?', pedido '+x.pedido:'')),
   el('small',`Produto: ${x.sit||'sem situação'}. Entrega: ${x.entrega||(x.feito?'ENTREGUE':'sem situação')}`),
   el('small',x.data?`Previsão: ${dm(x.data)}${atras?' (atrasado)':''}`:'Sem data prevista'));
  const extra=[x.bebe&&'Bebê: '+x.bebe,x.parto&&'Parto: '+x.parto,x.contato&&'Contato: '+x.contato,x.compra&&'Compra: '+dm(x.compra),x.obs].filter(Boolean).join('. ');
@@ -509,7 +509,7 @@ function telaOrcamentos(v,full){
 }
 function avisoPrazos(){
  const lista=[];
- data.vendas.forEach(v=>v.itens.forEach((i,n)=>{if(i.tipo==='Pedido'&&i.prazo&&!i.entregue&&day(i.prazo)<=10)lista.push({v,i,n,d:day(i.prazo)})}));
+ data.vendas.filter(v=>!data.entregas.some(e=>e.id==='venda-'+v.id&&e.feito)).forEach(v=>v.itens.forEach((i,n)=>{if(i.tipo==='Pedido'&&i.prazo&&!i.entregue&&day(i.prazo)<=10)lista.push({v,i,n,d:day(i.prazo)})}));
  lista.sort((a,b)=>a.d-b.d);
  $('#prazos').replaceChildren(...lista.map(({v,i,n,d})=>{
   const a=el('div','','alerta');a.setAttribute('role','alert');
