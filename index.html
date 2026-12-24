@@ -557,6 +557,7 @@ async function entrar(){
  const {data:p,error}=await sb.from('perfis').select('papel').eq('id',session.user.id).single();
  if(error||p.papel==='pendente'){await sb.auth.signOut();return tela(false,error?'Não foi possível verificar o acesso.':'Cadastro recebido. Aguarde a liberação do gestor.')}
  papel=p.papel;tab=papel==='gestor'?'painel':'clientes';
+ if(papel!=='gestor')$('#sair').before($('nav [data-t=entregas]'));
  document.querySelectorAll('nav [data-t]').forEach(b=>b.hidden=papel!=='gestor'&&!['vendas','clientes','entregas','orcamentos'].includes(b.dataset.t));
  try{await load()}catch(e){return tela(false,'Não foi possível carregar os dados: '+e.message)}
  ready=true;tela(true);draw(true)
