@@ -39,13 +39,14 @@ nav{flex-wrap:wrap}nav button{min-width:max-content;padding:12px 8px}
 :root{--barra:#767544}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--barra:#a3a25c}}:root[data-theme=dark]{--barra:#a3a25c}
 .trilho{height:14px;border-radius:4px;background:var(--ln);overflow:hidden;margin:10px 0}.trilho i{display:block;height:100%;background:var(--barra);border-radius:0 4px 4px 0}
 .dia{display:grid;grid-template-columns:4.5em minmax(0,1fr) minmax(8.5em,auto);gap:8px;align-items:center;padding:4px 0}.dia i{display:block;height:14px;background:var(--barra);border-radius:0 4px 4px 0}.dia span:last-child{text-align:right}
+.alerta button{margin-top:6px;background:#fff;color:#2c2c2c;border-color:#fff}
 </style>
 </head>
 <body>
 <header><h1>Lugar de Mãe</h1><p>Painel de gerenciamento</p></header>
 <nav><button data-t="painel">Painel</button><button data-t="dashboard">Dashboard</button><button data-t="boletos">Boletos</button><button data-t="entregas">Entregas</button><button data-t="clientes">Clientes</button><button data-t="orcamentos">Orçamento</button><button data-t="vendas">Vendas</button><button id="sair">Sair</button></nav>
 <main><p id="msg" role="status">Carregando…</p>
-<form id="login" hidden><label>E-mail<input name="email" type="email" required autocomplete="email"></label><label>Senha<input name="senha" type="password" minlength="8" required autocomplete="current-password"></label><button class="go" value="entrar">Entrar</button><button value="cadastrar">Criar cadastro</button></form><button id="aviso" hidden></button><div id="view"></div></main>
+<form id="login" hidden><label>E-mail<input name="email" type="email" required autocomplete="email"></label><label>Senha<input name="senha" type="password" minlength="8" required autocomplete="current-password"></label><button class="go" value="entrar">Entrar</button><button value="cadastrar">Criar cadastro</button></form><button id="aviso" hidden></button><div id="prazos"></div><div id="view"></div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
@@ -113,7 +114,7 @@ function historico(h){
  det.ontoggle=()=>det.open?abertos.add(chave):abertos.delete(chave);
  const fmt=(campo,v)=>{
   if(v===null||v==='')return 'vazio';
-  if(campo==='Produtos')return v.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''}${i.prazo?', entrega até '+i.prazo.split('-').reverse().join('/'):''})`).join('; ');
+  if(campo==='Produtos')return v.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''}${i.prazo?', entrega até '+i.prazo.split('-').reverse().join('/'):''}${i.entregue?', entregue':''})`).join('; ');
   if(campo==='Total'||campo==='Ajuste')return brl(v);
   if(campo==='Data')return v.split('-').reverse().join('/');
   return v
@@ -195,7 +196,7 @@ function form(k){
    const lt=el('label','Disponibilidade'),st=el('select');
    [['','Escolha'],['Pronta entrega','Pronta entrega'],['Pedido','Pedido']].forEach(([v,t])=>{const o=el('option',t);o.value=v;st.append(o)});
    st.required=true;st.value=it.tipo||'';lt.append(st);d.append(lt);r.t=st;
-   r.z=campo(d,'Prazo de entrega','date',it.prazo||'');const lz=r.z.parentElement;
+   r.z=campo(d,'Prazo de entrega','date',it.prazo||'');r.ent=it.entregue;const lz=r.z.parentElement;
    const ver=()=>{const pedido=st.value==='Pedido';lz.hidden=!pedido;r.z.required=pedido};st.onchange=ver;ver();
    r.n.required=r.q.required=r.p.required=true;r.q.step='any';r.p.step='any';r.q.min='0.001';r.p.min='0';x.type='button';
    x.onclick=()=>{if(rows.length>1){rows.splice(rows.indexOf(r),1);d.remove();soma()}};
@@ -205,7 +206,7 @@ function form(k){
   (edit?.itens||[{nome:edit?.produto||'',qtd:1,preco:edit?.valor??''}]).forEach(add);
   mais.onclick=()=>{add({nome:'',qtd:1,preco:''});soma()};
   box.oninput=soma;box.append(linhas,mais,aj,tot);soma();f.append(box);
-  venda=()=>{const itens=rows.map(r=>({nome:r.n.value,qtd:Number(r.q.value),preco:Number(r.p.value),tipo:r.t.value,prazo:r.t.value==='Pedido'?r.z.value:''}));
+  venda=()=>{const itens=rows.map(r=>({nome:r.n.value,qtd:Number(r.q.value),preco:Number(r.p.value),tipo:r.t.value,prazo:r.t.value==='Pedido'?r.z.value:'',...(r.ent?{entregue:true}:{})}));
    return{itens,ajuste:Number(ajuste.value),valor:soma(),produto:itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''}${i.prazo?', entrega até '+i.prazo.split('-').reverse().join('/'):''})`).join('; ')}}
  }
  const b=el('button',id?'Salvar alterações':k==='boletos'?'Adicionar boleto':k==='vendas'?'Registrar venda':'Adicionar entrega','go');b.disabled=!ready;f.append(b);
@@ -506,8 +507,26 @@ function telaOrcamentos(v,full){
   v.append(r)
  })
 }
+function avisoPrazos(){
+ const lista=[];
+ data.vendas.forEach(v=>v.itens.forEach((i,n)=>{if(i.tipo==='Pedido'&&i.prazo&&!i.entregue&&day(i.prazo)<=10)lista.push({v,i,n,d:day(i.prazo)})}));
+ lista.sort((a,b)=>a.d-b.d);
+ $('#prazos').replaceChildren(...lista.map(({v,i,n,d})=>{
+  const a=el('div','','alerta');a.setAttribute('role','alert');
+  a.append(el('b',`PEDIDO (${v.nome.toUpperCase()}) ${d<0?'COM O PRAZO VENCIDO':'PERTO DE VENCER O PRAZO'}`),
+   el('div',`${i.nome}: entrega até ${i.prazo.split('-').reverse().join('/')}, ${d<0?`atrasado há ${-d} dia(s)`:d===0?'vence hoje':`faltam ${d} dia(s)`}`));
+  const ok=el('button','Já foi entregue');
+  ok.onclick=async()=>{
+   if(ok.textContent==='Já foi entregue'){ok.textContent='Confirmar entrega';return}
+   ok.disabled=true;
+   if(await save('vendas',{...v,itens:v.itens.map((x,k)=>k===n?{...x,entregue:true}:x)}))draw();else ok.disabled=false
+  };
+  a.append(ok);return a
+ }))
+}
 function draw(full){
  if(!papel)return;
+ avisoPrazos();
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tab));
  avisoClientes();
  if(tab==='clientes')return telaClientes($('#view'),full);
@@ -531,7 +550,7 @@ function draw(full){
 }
 document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=async()=>{tab=b.dataset.t;edit=null;editCli=null;editOrc=null;draw(true);try{await load();draw()}catch(e){$('#msg').textContent='Não foi possível atualizar os dados.'}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&papel)load().then(()=>draw()).catch(()=>{})});
-function tela(logado,texto){$('#login').hidden=logado;document.querySelector('nav').hidden=!logado;$('#view').hidden=!logado;if(!logado)$('#aviso').hidden=true;$('#msg').textContent=texto||''}
+function tela(logado,texto){$('#login').hidden=logado;document.querySelector('nav').hidden=!logado;$('#view').hidden=!logado;$('#prazos').hidden=!logado;if(!logado)$('#aviso').hidden=true;$('#msg').textContent=texto||''}
 async function entrar(){
  const {data:{session}}=await sb.auth.getSession();
  if(!session)return tela(false);
