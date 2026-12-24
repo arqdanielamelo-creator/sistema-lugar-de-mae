@@ -540,16 +540,16 @@ function aniversarios(dias){
  return lista.sort((x,y)=>x.falta-y.falta)
 }
 function mensagemNiver(p){
- const mae=p.c.nome.split(' ')[0];
+ const mae=p.c.nome.split(' ')[0],cupom='🎁 Para comemorar, preparamos um cupom de 10% OFF em roupas e decoração. É só apresentar esta mensagem na loja. Válido por 30 dias, para uma única utilização.';
  return p.mae
-  ?`Oi, ${mae}! 💛\n\nHoje o dia é todo seu, e a Lugar de Mãe não poderia deixar de te abraçar. Que o seu novo ano venha cheio de saúde, amor, leveza e momentos lindos ao lado de quem você ama.\n\nFeliz aniversário!\nCom carinho, Lugar de Mãe`
-  :`Oi, ${mae}! 💛\n\nHoje é dia de festa: ${p.nome.split(' ')[0]} está completando ${p.idade===1?'1 aninho':p.idade+' anos'}! Que essa vida tão especial seja sempre cercada de saúde, alegria, descobertas e muito colo. E parabéns para você também, mamãe, que celebra cada fase com tanto amor.\n\nCom carinho, Lugar de Mãe`
+  ?`Oi, ${mae}! 💛\n\nHoje o dia é todo seu, e a Lugar de Mãe não poderia deixar de te abraçar. Que o seu novo ano venha cheio de saúde, amor, leveza e momentos lindos ao lado de quem você ama.\n\n${cupom}\n\nFeliz aniversário!\nCom carinho, Lugar de Mãe`
+  :`Oi, ${mae}! 💛\n\nSoubemos que é tempo de festa por aí: ${p.nome.split(' ')[0]} está celebrando mais um ano de vida! Desejamos muita saúde, alegria, descobertas e muito colo. E parabéns para você também, mamãe, que vive cada fase com tanto amor.\n\n${cupom}\n\nCom carinho, Lugar de Mãe`
 }
 function avisoNiver(){
  const box=$('#niver');
  box.replaceChildren(...aniversarios(tab==='clientes'?7:0).map(p=>{
   const a=el('div','','niver'),quem=p.mae?p.nome:`${p.nome}, filho(a) de ${p.c.nome}`;
-  a.append(el('b',p.falta===0?`Hoje é aniversário de ${quem}`:`Aniversário de ${quem} em ${p.falta} dia(s)`),
+  a.append(el('b',p.falta===0?(p.mae?`Hoje é aniversário de ${quem}`:`Lembrete de hoje: aniversário de ${quem}`):`Aniversário de ${quem} em ${p.falta} dia(s)`),
    el('span',`${p.quando.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}, ${p.idade} ano(s)`));
   if(p.falta===0){
    const tel=(p.c.telefone||'').replace(/\D/g,'');
