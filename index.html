@@ -342,9 +342,12 @@ function formCliente(){
  campo(f,'Telefone com DDD','telefone','tel',c.telefone,true);
  campo(f,'E-mail','email','email',c.email,false);
  campo(f,'Data de nascimento','nascimento','date',c.nascimento,false);
- const box=el('div','','itens'),linhas=el('div','','itens'),mais=el('button','Adicionar filho'),filhos=[];mais.type='button';
+ const par=el('label','Parentesco com a criança'),sel=el('select');sel.name='parentesco';
+ for(const o of['','Mãe','Pai','Avó','Avô','Tia','Outro']){const op=el('option',o||'Selecione');op.value=o;sel.append(op)}
+ sel.value=c.parentesco||'';par.append(sel);f.append(par);
+ const box=el('div','','itens'),linhas=el('div','','itens'),mais=el('button','Adicionar criança'),filhos=[];mais.type='button';
  const add=x=>{
-  const d=el('div','','linha'),r={n:campo(d,'Nome do filho','','text',x.nome,false),d:campo(d,'Nascimento do filho','','date',x.nascimento,false)},tirar=el('button','Remover filho');tirar.type='button';
+  const d=el('div','','linha'),r={n:campo(d,'Nome da criança','','text',x.nome,false),d:campo(d,'Nascimento da criança','','date',x.nascimento,false)},tirar=el('button','Remover criança');tirar.type='button';
   tirar.onclick=()=>{filhos.splice(filhos.indexOf(r),1);d.remove()};d.append(tirar);filhos.push(r);linhas.append(d)
  };
  (c.filhos?.length?c.filhos:[{}]).forEach(add);mais.onclick=()=>add({});
@@ -370,9 +373,9 @@ function telaClientes(v,full){
  if(old)[...v.children].forEach(c=>c!==old&&c.remove());else v.replaceChildren(f);
  const card=c=>{
   const venceu=proximo(c)<=hojeISO(),r=el('div','','item'+(venceu?' late':'')),d=el('div');
-  d.append(el('b',c.codigo?`${c.codigo} - ${c.nome}`:c.nome),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}, ${c.endereco||''}`));
+  d.append(el('b',c.codigo?`${c.codigo} - ${c.nome}`:c.nome),el('small',c.parentesco?'Parentesco: '+c.parentesco:''),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}, ${c.endereco||''}`));
   if(c.nascimento)d.append(el('small','Nascimento: '+br(c.nascimento)));
-  (c.filhos||[]).forEach(x=>d.append(el('small',`Filho(a): ${x.nome}${x.nascimento?', nascido(a) em '+br(x.nascimento):''}`)));
+  (c.filhos||[]).forEach(x=>d.append(el('small',`Criança: ${x.nome}${x.nascimento?', nascido(a) em '+br(x.nascimento):''}`)));
   d.append(el('small',venceu?`Hora de dar um oi (desde ${br(proximo(c))})`:`Próximo contato: ${br(proximo(c))}`));r.append(d);
   const tel=(c.telefone||'').replace(/\D/g,'');
   if(tel.length>=10){
@@ -552,7 +555,7 @@ function mensagemNiver(p){
 function avisoNiver(){
  const box=$('#niver');
  box.replaceChildren(...aniversarios(tab==='clientes'?7:0).map(p=>{
-  const a=el('div','','niver'),quem=p.mae?p.nome:`${p.nome}, filho(a) de ${p.c.nome}`;
+  const a=el('div','','niver'),quem=p.mae?p.nome:`${p.nome} (criança no cadastro de ${p.c.nome})`;
   a.append(el('b',p.falta===0?(p.mae?`Hoje é aniversário de ${quem}`:`Lembrete de hoje: aniversário de ${quem}`):`Aniversário de ${quem} em ${p.falta} dia(s)`),
    el('span',`${p.quando.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}, ${p.idade} ano(s)`));
   if(p.falta===0){
