@@ -540,10 +540,14 @@ function aniversarios(dias){
  return lista.sort((x,y)=>x.falta-y.falta)
 }
 function mensagemNiver(p){
- const mae=p.c.nome.split(' ')[0],cupom='🎁 Para comemorar, preparamos um cupom de 10% OFF em roupas e decoração. É só apresentar esta mensagem na loja. Válido por 30 dias, para uma única utilização.';
+ const mae=p.c.nome.split(' ')[0],filho=p.nome.split(' ')[0];
+ const nomes=(p.c.filhos||[]).map(f=>(f.nome||'').trim().split(' ')[0]).filter(Boolean);
+ const filhos=nomes.length>1?nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1):nomes[0]||'os pequenos';
+ const cupom=quem=>`10% OFF na compra de roupinhas para ${quem} e em itens de decoração no Lugar de Mãe!\n\nUse o cupom MEUANIVERSARIO10 e aproveite durante os próximos 30 dias.`;
+ const fim='\n\nCom carinho,\nEquipe Lugar de Mãe';
  return p.mae
-  ?`Oi, ${mae}! 💛\n\nHoje o dia é todo seu, e a Lugar de Mãe não poderia deixar de te abraçar. Que o seu novo ano venha cheio de saúde, amor, leveza e momentos lindos ao lado de quem você ama.\n\n${cupom}\n\nFeliz aniversário!\nCom carinho, Lugar de Mãe`
-  :`Oi, ${mae}! 💛\n\nSoubemos que é tempo de festa por aí: ${p.nome.split(' ')[0]} está celebrando mais um ano de vida! Desejamos muita saúde, alegria, descobertas e muito colo. E parabéns para você também, mamãe, que vive cada fase com tanto amor.\n\n${cupom}\n\nCom carinho, Lugar de Mãe`
+  ?`${mae}, hoje é dia de celebrar você!\n\nE nós, do Lugar de Mãe, queremos desejar que seu novo ciclo seja repleto de amor, saúde, alegrias e momentos especiais ao lado de quem faz a vida ter ainda mais sentido: sua família.\n\nQue nunca faltem motivos para sorrir, sonhos para realizar e memórias bonitas para guardar.\n\nE, como carinho pelo seu dia, preparamos um presente especial:\n\n${cupom(filhos)}\n\nSerá uma alegria continuar fazendo parte da história de vocês, vestindo momentos e ajudando a criar espaços cheios de afeto e boas memórias.${fim}`
+  :`${mae}, é tempo de celebrar uma vida muito especial: ${filho}!\n\nO Lugar de Mãe deseja a ${filho} um caminho cheio de saúde, descobertas, sorrisos, brincadeiras e momentos felizes.\n\nQue ${filho} cresça com muito amor, cuidado e carinho, e que vocês continuem construindo juntos memórias lindas, daquelas que ficam para sempre no coração.\n\nE para deixar essa celebração ainda mais especial, preparamos um presentinho para vocês:\n\n${cupom(filho)}\n\nÉ uma alegria fazer parte da história de vocês e acompanhar, de pertinho, tantos momentos especiais!${fim}`
 }
 function avisoNiver(){
  const box=$('#niver');
