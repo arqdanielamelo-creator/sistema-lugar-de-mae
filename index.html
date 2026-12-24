@@ -69,7 +69,7 @@ async function load(){
   sb.from('entregas').select(),
   ...(gestor?[sb.from('boletos').select()]:[])]);
  const erro=r.find(x=>x.error);if(erro)throw erro.error;
- data.vendas=r[0].data.map(v=>({...v,...v.clientes,produto:v.itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''})`).join('; ')}));
+ data.vendas=r[0].data.map(v=>({...v,...v.clientes,produto:v.itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''}${i.prazo?', entrega até '+i.prazo.split('-').reverse().join('/'):''})`).join('; ')}));
  data.clientes=r[1].data;
  const o=await sb.from('orcamentos').select();data.orcamentos=o.error?[]:o.data.map(x=>x.dados);
  data.entregas=r[2].data.map(x=>x.dados);
@@ -176,6 +176,8 @@ function form(k){
    const lt=el('label','Disponibilidade'),st=el('select');
    [['','Escolha'],['Pronta entrega','Pronta entrega'],['Pedido','Pedido']].forEach(([v,t])=>{const o=el('option',t);o.value=v;st.append(o)});
    st.required=true;st.value=it.tipo||'';lt.append(st);d.append(lt);r.t=st;
+   r.z=campo(d,'Prazo de entrega','date',it.prazo||'');const lz=r.z.parentElement;
+   const ver=()=>{const pedido=st.value==='Pedido';lz.hidden=!pedido;r.z.required=pedido};st.onchange=ver;ver();
    r.n.required=r.q.required=r.p.required=true;r.q.step='any';r.p.step='any';r.q.min='0.001';r.p.min='0';x.type='button';
    x.onclick=()=>{if(rows.length>1){rows.splice(rows.indexOf(r),1);d.remove();soma()}};
    d.append(x);rows.push(r);linhas.append(d)
@@ -184,8 +186,8 @@ function form(k){
   (edit?.itens||[{nome:edit?.produto||'',qtd:1,preco:edit?.valor??''}]).forEach(add);
   mais.onclick=()=>{add({nome:'',qtd:1,preco:''});soma()};
   box.oninput=soma;box.append(linhas,mais,aj,tot);soma();f.append(box);
-  venda=()=>{const itens=rows.map(r=>({nome:r.n.value,qtd:Number(r.q.value),preco:Number(r.p.value),tipo:r.t.value}));
-   return{itens,ajuste:Number(ajuste.value),valor:soma(),produto:itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''})`).join('; ')}}
+  venda=()=>{const itens=rows.map(r=>({nome:r.n.value,qtd:Number(r.q.value),preco:Number(r.p.value),tipo:r.t.value,prazo:r.t.value==='Pedido'?r.z.value:''}));
+   return{itens,ajuste:Number(ajuste.value),valor:soma(),produto:itens.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''}${i.prazo?', entrega até '+i.prazo.split('-').reverse().join('/'):''})`).join('; ')}}
  }
  const b=el('button',id?'Salvar alterações':k==='boletos'?'Adicionar boleto':k==='vendas'?'Registrar venda':'Adicionar entrega','go');b.disabled=!ready;f.append(b);
  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;
