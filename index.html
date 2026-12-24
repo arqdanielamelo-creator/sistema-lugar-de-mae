@@ -107,6 +107,23 @@ function rowEntrega(x){
  return r
 }
 let filtro='',termo='';
+const abertos=new Set();
+function historico(h){
+ const det=el('details'),chave=h[0].quando;det.append(el('summary','Ver histórico'));det.open=abertos.has(chave);
+ det.ontoggle=()=>det.open?abertos.add(chave):abertos.delete(chave);
+ const fmt=(campo,v)=>{
+  if(v===null||v==='')return 'vazio';
+  if(campo==='Produtos')return v.map(i=>`${i.qtd}x ${i.nome} (${brl(i.preco)}${i.tipo?', '+i.tipo.toLowerCase():''}${i.prazo?', entrega até '+i.prazo.split('-').reverse().join('/'):''})`).join('; ');
+  if(campo==='Total'||campo==='Ajuste')return brl(v);
+  if(campo==='Data')return v.split('-').reverse().join('/');
+  return v
+ };
+ [...h].reverse().forEach(e=>{
+  det.append(el('small',`Em ${new Date(e.quando).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}, por ${e.quem}:`));
+  e.mudancas.forEach(m=>det.append(el('small',`${m.campo}: de ${fmt(m.campo,m.de)} para ${fmt(m.campo,m.para)}`)))
+ });
+ return det
+}
 function row(k,x){
  if(k==='entregas')return rowEntrega(x);
  if(k==='vendas'){
@@ -114,7 +131,8 @@ function row(k,x){
   d.append(el('b',x.nome),el('small',`CPF ${x.cpf}, ${x.endereco}`),el('small',x.produto),el('small',`${x.data.split('-').reverse().join('/')}, ${x.pagamento}, ${brl(x.valor)}`));
   ed.onclick=()=>{edit=x;draw(true);scrollTo(0,0)};
   del.onclick=async()=>{if(del.textContent==='Excluir'){del.textContent='Confirmar exclusão';return}await save(k,x,true);draw()};
-  r.append(d);if(papel==='gestor')r.append(ed,del);return r
+  r.append(d,ed);if(papel==='gestor')r.append(del);
+  if(x.historico?.length){d.append(el('small',`Editada ${x.historico.length} vez(es)`),historico(x.historico))}return r
  }
  const n=day(x.data),r=el('div','','item'+(x.feito?' done':n<0?' late':'')),d=el('div');
  const quando=x.feito?(k==='boletos'?'quitado':'entregue'):n<0?`atrasado há ${-n} dia(s)`:n===0?'vence hoje':`faltam ${n} dia(s)`;
@@ -164,6 +182,7 @@ function form(k){
   if(edit)i.value=edit[n]??(n==='cat'?'Outros':'');l.append(i);f.append(l)
  }
  if(k==='vendas')buscaCliente(f);
+ if(k==='vendas'&&edit){const c=el('button','Cancelar edição');c.type='button';c.onclick=()=>{edit=null;draw(true)};f.append(c)}
  let venda=null;
  if(k==='vendas'){
   const box=el('div','','itens'),linhas=el('div','','itens'),tot=el('output'),mais=el('button','Adicionar produto');mais.type='button';
