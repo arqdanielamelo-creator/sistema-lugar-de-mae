@@ -88,9 +88,15 @@ async function save(k,item,remove){
   await load();return true
  }catch(e){$('#msg').textContent='Não foi possível salvar: '+e.message;return false}
 }
+const enderecoCompleto=c=>[c.endereco,c.bairro,c.cidade].filter(Boolean).join(', ');
+// O pedido usa bairro e cidade do cadastro quando o endereço dele é o mesmo do cliente
+function localEntrega(x){
+ const c=data.clientes.filter(c=>c.nome===x.nome&&(c.endereco||'')===(x.endereco||''));
+ return c.length===1?enderecoCompleto(c[0]):x.endereco||''
+}
 function rowEntrega(x){
  const atras=!x.feito&&x.data&&day(x.data)<0,r=el('div','','item'+(x.feito?' done':atras?' late':'')),d=el('div'),dm=s=>s.split('-').reverse().join('/');
- d.append(el('b',x.nome),...(x.endereco?[el('small','Local: '+x.endereco)]:[]),el('small','Itens: '+x.produto+(x.pedido?', pedido '+x.pedido:'')),
+ d.append(el('b',x.nome),...(localEntrega(x)?[el('small','Local: '+localEntrega(x))]:[]),el('small','Itens: '+x.produto+(x.pedido?', pedido '+x.pedido:'')),
   el('small',`Produto: ${x.sit||'sem situação'}. Entrega: ${x.entrega||(x.feito?'ENTREGUE':'sem situação')}`),
   el('small',x.data?`Previsão: ${dm(x.data)}${atras?' (atrasado)':''}`:'Sem data prevista'));
  const extra=[x.bebe&&'Bebê: '+x.bebe,x.parto&&'Parto: '+x.parto,x.contato&&'Contato: '+x.contato,x.compra&&'Compra: '+dm(x.compra),x.obs].filter(Boolean).join('. ');
@@ -166,7 +172,7 @@ const semAcento=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toL
 function buscaCliente(f){
  const box=el('div','','busca'),l=el('label','Buscar cliente (código ou nome)'),i=el('input'),res=el('div','','busca');i.type='search';i.autocomplete='off';
  let achados=[];
- const escolher=c=>{for(const n of['nome','cpf','endereco','telefone','email'])if(f.elements[n])f.elements[n].value=c[n]||'';if(f.elements.filho)f.elements.filho.value=(c.filhos||[]).map(x=>x.nome).join(' e ');i.value=`${c.codigo} - ${c.nome}`;res.replaceChildren(el('small','Cliente selecionado.'))};
+ const escolher=c=>{for(const n of['nome','cpf','endereco','telefone','email'])if(f.elements[n])f.elements[n].value=c[n]||'';if(f.elements.cidade){f.elements.cidade.value=c.cidade||'Feira de Santana';f.elements.endereco.value=[c.endereco,c.bairro].filter(Boolean).join(', ')}if(f.elements.filho)f.elements.filho.value=(c.filhos||[]).map(x=>x.nome).join(' e ');i.value=`${c.codigo} - ${c.nome}`;res.replaceChildren(el('small','Cliente selecionado.'))};
  i.oninput=()=>{
   const q=semAcento(i.value.trim());
   achados=!q?[]:data.clientes.filter(c=>/^\d+$/.test(q)?String(c.codigo).startsWith(q):semAcento(c.nome).includes(q))
@@ -610,6 +616,8 @@ function formCliente(){
  campo(f,'CPF ou CNPJ','cpf','text',c.cpf,true);
  // Na edição, só nome e CPF são obrigatórios: cadastros antigos podem estar incompletos
  campo(f,'Endereço','endereco','text',c.endereco,!editCli);
+ campo(f,'Bairro','bairro','text',c.bairro,false);
+ campo(f,'Cidade','cidade','text',c.cidade,false);
  campo(f,'Telefone com DDD','telefone','tel',c.telefone,!editCli);
  campo(f,'E-mail','email','email',c.email,false);
  campo(f,'Data de nascimento','nascimento','date',c.nascimento,false);
@@ -632,7 +640,7 @@ function formCliente(){
  f.onsubmit=async e=>{
   e.preventDefault();
   const v=Object.fromEntries(new FormData(f));delete v[''];
-  const cpf=v.cpf.replace(/\D/g,'');
+  const cpf=v.cpf.replace(/\D/g,'');v.bairro=v.bairro.trim();v.cidade=v.cidade.trim();
   if(cpf.length!==11&&cpf.length!==14){$('#msg').textContent='Confira o documento: o CPF tem 11 números e o CNPJ tem 14.';return}
   if(cpf!==c.cpf&&data.clientes.some(x=>x.cpf===cpf)){$('#msg').textContent=editCli?'Esse CPF já pertence a outro cliente.':'Esse CPF já está cadastrado. Use Editar cadastro na lista abaixo.';return}
   if(editCli&&v.codigo&&data.clientes.some(x=>x.cpf!==c.cpf&&String(x.codigo)===String(Number(v.codigo)))){$('#msg').textContent='Esse código já pertence a outro cliente.';return}
@@ -640,7 +648,11 @@ function formCliente(){
   b.disabled=true;
   const item={...c,...v,cpf,id:cpf,nascimento:v.nascimento||null,ultimo_contato:c.ultimo_contato||hojeISO(),
    filhos:filhos.map(r=>({nome:r.n.value.trim(),nascimento:r.d.value})).filter(x=>x.nome||x.nascimento)};
-  if(await(editCli?editarCliente(c,item,v):salvarCliente(item))){editCli=null;draw(true);$('#msg').textContent='Cliente salvo. Código: '+(data.clientes.find(x=>x.cpf===cpf)?.codigo??'-')}else b.disabled=false
+  if(await(editCli?editarCliente(c,item,v):salvarCliente(item))){
+   const salvo=data.clientes.find(x=>x.cpf===cpf)||{},faltou=(salvo.bairro||'')!==v.bairro||(salvo.cidade||'')!==v.cidade;
+   editCli=null;draw(true);
+   $('#msg').textContent=faltou?'Cliente salvo, mas o bairro e a cidade não foram guardados: falta executar o texto atualizar-clientes no Supabase.':'Cliente salvo. Código: '+(salvo.codigo??'-')
+  }else b.disabled=false
  };
  return f
 }
@@ -649,7 +661,7 @@ function telaClientes(v,full){
  if(old)[...v.children].forEach(c=>c!==old&&c.remove());else v.replaceChildren(f);
  const card=c=>{
   const venceu=proximo(c)<=hojeISO(),r=el('div','','item'+(venceu?' late':'')),d=el('div');
-  d.append(el('b',c.codigo?`${c.codigo} - ${c.nome}`:c.nome),el('small',c.parentesco?'Parentesco: '+c.parentesco:''),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}, ${c.endereco||''}`));
+  d.append(el('b',c.codigo?`${c.codigo} - ${c.nome}`:c.nome),el('small',c.parentesco?'Parentesco: '+c.parentesco:''),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}${enderecoCompleto(c)?', '+enderecoCompleto(c):''}`));
   if(c.nascimento)d.append(el('small','Nascimento: '+br(c.nascimento)));
   (c.filhos||[]).forEach(x=>d.append(el('small',`Criança: ${x.nome}${x.nascimento?', nascido(a) em '+br(x.nascimento):''}`)));
   d.append(el('small',venceu?`Hora de dar um oi (desde ${br(proximo(c))})`:`Próximo contato: ${br(proximo(c))}`));r.append(d);
@@ -685,7 +697,7 @@ async function editarCliente(antes,item,v){
  try{
   let r=await sb.rpc('editar_cliente',{doc:antes.cpf,c:{...item,codigo,ultimo_contato}});
   if(r.error?.code==='PGRST202'){
-   if(item.cpf!==antes.cpf||codigo||ultimo_contato)throw Error('para alterar CPF, código ou último contato, falta executar o texto editar-clientes no Supabase');
+   if(item.cpf!==antes.cpf||codigo||ultimo_contato)throw Error('para alterar CPF, código ou último contato, falta executar o texto atualizar-clientes no Supabase');
    r=await sb.rpc('salvar_cliente',{c:item})
   }
   if(r.error)throw r.error;
