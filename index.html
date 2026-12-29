@@ -602,9 +602,14 @@ function calendario(v){
 }
 const hojeISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const br=d=>d?d.split('-').reverse().join('/'):'';
+// Os contatos são de 6 em 6 meses a partir do nascimento da criança mais nova ou, sem essa data, do dia do cadastro
+const caçula=c=>(c.filhos||[]).filter(x=>x.nascimento).sort((a,b)=>b.nascimento.localeCompare(a.nascimento))[0];
 function proximo(c){
- const[y,m,d]=(c.ultimo_contato||hojeISO()).split('-').map(Number),ult=new Date(y,m+6,0).getDate(),p=new Date(y,m+5,Math.min(d,ult));
- return `${p.getFullYear()}-${String(p.getMonth()+1).padStart(2,'0')}-${String(p.getDate()).padStart(2,'0')}`
+ const ultimo=c.ultimo_contato||hojeISO(),[y,m,d]=(caçula(c)?.nascimento||c.cadastro||ultimo).split('-').map(Number);
+ for(let n=6;;n+=6){
+  const p=iso(new Date(y,m-1+n,Math.min(d,new Date(y,m+n,0).getDate())));
+  if(p>ultimo)return p
+ }
 }
 const pendentes=()=>data.clientes.filter(c=>proximo(c)<=hojeISO());
 let editCli=null;
@@ -626,7 +631,8 @@ function formCliente(){
  sel.value=c.parentesco||'';par.append(sel);f.append(par);
  if(editCli){
   const cod=campo(f,'Código do cliente','codigo','number',c.codigo,!!c.codigo);cod.min='1';cod.step='1';
-  campo(f,'Último contato','ultimo_contato','date',c.ultimo_contato,true)
+  campo(f,'Último contato','ultimo_contato','date',c.ultimo_contato,true);
+  if(c.cadastro)campo(f,'Data do cadastro','cadastro','date',c.cadastro,true)
  }
  const box=el('div','','itens'),linhas=el('div','','itens'),mais=el('button','Adicionar criança'),filhos=[];mais.type='button';
  const add=x=>{
@@ -664,6 +670,8 @@ function telaClientes(v,full){
   d.append(el('b',c.codigo?`${c.codigo} - ${c.nome}`:c.nome),el('small',c.parentesco?'Parentesco: '+c.parentesco:''),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}${enderecoCompleto(c)?', '+enderecoCompleto(c):''}`));
   if(c.nascimento)d.append(el('small','Nascimento: '+br(c.nascimento)));
   (c.filhos||[]).forEach(x=>d.append(el('small',`Criança: ${x.nome}${x.nascimento?', nascido(a) em '+br(x.nascimento):''}`)));
+  const bebe=caçula(c);
+  d.append(el('small',bebe?`Contato a cada 6 meses do nascimento de ${bebe.nome||'bebê'}`:`Contato a cada 6 meses do cadastro${c.cadastro?', feito em '+br(c.cadastro):''}`));
   d.append(el('small',venceu?`Hora de dar um oi (desde ${br(proximo(c))})`:`Próximo contato: ${br(proximo(c))}`));r.append(d);
   const tel=(c.telefone||'').replace(/\D/g,'');
   if(tel.length>=10){
@@ -693,11 +701,11 @@ async function rpc(nome,args){
 const salvarCliente=c=>rpc('salvar_cliente',{c}),marcarContato=c=>rpc('marcar_contato',{doc:c.cpf,dia:hojeISO()});
 // Código e último contato só são enviados quando mudaram, para não desfazer uma alteração mais recente
 async function editarCliente(antes,item,v){
- const codigo=v.codigo&&Number(v.codigo)!==antes.codigo?Number(v.codigo):null,ultimo_contato=v.ultimo_contato!==antes.ultimo_contato?v.ultimo_contato:null;
+ const codigo=v.codigo&&Number(v.codigo)!==antes.codigo?Number(v.codigo):null,ultimo_contato=v.ultimo_contato!==antes.ultimo_contato?v.ultimo_contato:null,cadastro=v.cadastro&&v.cadastro!==antes.cadastro?v.cadastro:null;
  try{
-  let r=await sb.rpc('editar_cliente',{doc:antes.cpf,c:{...item,codigo,ultimo_contato}});
+  let r=await sb.rpc('editar_cliente',{doc:antes.cpf,c:{...item,codigo,ultimo_contato,cadastro}});
   if(r.error?.code==='PGRST202'){
-   if(item.cpf!==antes.cpf||codigo||ultimo_contato)throw Error('para alterar CPF, código ou último contato, falta executar o texto atualizar-clientes no Supabase');
+   if(item.cpf!==antes.cpf||codigo||ultimo_contato||cadastro)throw Error('para alterar CPF, código ou datas de contato e cadastro, falta executar o texto atualizar-clientes no Supabase');
    r=await sb.rpc('salvar_cliente',{c:item})
   }
   if(r.error)throw r.error;
