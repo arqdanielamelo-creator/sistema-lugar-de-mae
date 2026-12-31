@@ -220,15 +220,31 @@ function list(v,k,items,title,empty){
  v.append(box)
 }
 const semAcento=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+// Cliente sem CPF recebe uma chave interna que começa com "sem-" e nunca aparece na tela
+const semCpf=c=>String(c?.cpf||'').startsWith('sem-'),docCli=c=>semCpf(c)?'':c.cpf||'',docTexto=c=>docCli(c)?'CPF '+c.cpf:'CPF não informado';
+const novaChave=()=>'sem-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),digitos=t=>String(t||'').replace(/\D/g,''),mesmoNome=(a,b)=>semAcento(a.trim())===semAcento(b.trim());
+// Na venda, o CPF informado entra no cadastro que já existia sem CPF, para não criar outro cliente. Devolve false para interromper
+async function juntarCpf(f,item){
+ const cpf=digitos(item.cpf);
+ if(![11,14].includes(cpf.length)||data.clientes.some(x=>x.cpf===cpf))return true;
+ const iguais=data.clientes.filter(x=>semCpf(x)&&mesmoNome(x.nome,item.nome)),c=iguais.find(x=>x.cpf===f.dataset.cliente);
+ if(c)return rpc('editar_cliente',{doc:c.cpf,c:{...c,cpf,codigo:null,ultimo_contato:null,cadastro:null}});
+ if(iguais.length&&f.dataset.avisado!==item.nome){
+  f.dataset.avisado=item.nome;
+  $('#msg').textContent='Já existe um cadastro sem CPF com este nome. Se for a mesma pessoa, escolha em Buscar cliente. Se for outra, toque de novo para salvar.';
+  scrollTo(0,0);return false
+ }
+ return true
+}
 function buscaCliente(f){
  const box=el('div','','busca'),l=el('label','Buscar cliente (código ou nome)'),i=el('input'),res=el('div','','busca');i.type='search';i.autocomplete='off';
  let achados=[];
- const escolher=c=>{for(const n of['nome','cpf','endereco','telefone','email'])if(f.elements[n])f.elements[n].value=c[n]||'';if(f.elements.cidade){f.elements.cidade.value=c.cidade||'Feira de Santana';f.elements.endereco.value=[c.endereco,c.bairro].filter(Boolean).join(', ')}if(f.elements.filho)f.elements.filho.value=(c.filhos||[]).map(x=>x.nome).join(' e ');i.value=`${c.codigo} - ${c.nome}`;res.replaceChildren(el('small','Cliente selecionado.'))};
+ const escolher=c=>{f.dataset.cliente=c.cpf;const lido=f.elements.cpf.value;for(const n of['nome','endereco','telefone','email'])if(f.elements[n])f.elements[n].value=c[n]||'';f.elements.cpf.value=docCli(c)||(data.clientes.some(x=>x.cpf===digitos(lido))?'':lido);if(f.elements.cidade){f.elements.cidade.value=c.cidade||'Feira de Santana';f.elements.endereco.value=[c.endereco,c.bairro].filter(Boolean).join(', ')}if(f.elements.filho)f.elements.filho.value=(c.filhos||[]).map(x=>x.nome).join(' e ');i.value=`${c.codigo} - ${c.nome}`;res.replaceChildren(el('small','Cliente selecionado.'))};
  i.oninput=()=>{
   const q=semAcento(i.value.trim());
   achados=!q?[]:data.clientes.filter(c=>/^\d+$/.test(q)?String(c.codigo).startsWith(q):semAcento(c.nome).includes(q))
    .sort((a,b)=>(String(b.codigo)===q)-(String(a.codigo)===q)||a.nome.localeCompare(b.nome)).slice(0,6);
-  res.replaceChildren(...achados.map(c=>{const b=el('button',`${c.codigo} - ${c.nome}, CPF ${c.cpf}`);b.type='button';b.onclick=()=>escolher(c);return b}));
+  res.replaceChildren(...achados.map(c=>{const b=el('button',`${c.codigo} - ${c.nome}, ${docTexto(c)}`);b.type='button';b.onclick=()=>escolher(c);return b}));
   if(q&&!achados.length)res.append(el('small','Nenhum cliente encontrado. Preencha os dados abaixo.'))
  };
  i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(achados.length)escolher(achados[0])}};
@@ -306,7 +322,7 @@ function form(k){
  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;
   const item={...(edit||{}),...Object.fromEntries(new FormData(f)),...(venda?venda():{}),id:id||nota||Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
   if(k==='entregas')item.feito=item.entrega==='ENTREGUE'||(!item.entrega&&item.sit==='ENTREGUE');
-  if(await save(k,item)){edit=null;draw(true)}else b.disabled=false};
+  if((k!=='vendas'||await juntarCpf(f,item))&&await save(k,item)){edit=null;draw(true);if(k==='vendas')$('#msg').textContent='Venda salva.'}else b.disabled=false};
  if(k==='boletos'&&!id){
   const tl=el('label','Tipo das notas importadas'),sel=el('select');
   [['A pagar','Compras (a pagar)'],['A receber','Vendas (a receber)']].forEach(([v,t])=>{const o=el('option',t);o.value=v;sel.append(o)});
@@ -707,8 +723,8 @@ function formCliente(){
  const campo=(pai,t,n,type,val,req)=>{const l=el('label',t),i=el('input');i.name=n;i.type=type;i.required=req;i.value=val||'';if(type==='date')i.max=hojeISO();l.append(i);pai.append(l);return i};
  if(editCli)f.append(el('b','Editando o cadastro de '+c.nome));
  campo(f,'Nome','nome','text',c.nome,true);
- campo(f,'CPF ou CNPJ','cpf','text',c.cpf,true);
- // Na edição, só nome e CPF são obrigatórios: cadastros antigos podem estar incompletos
+ campo(f,'CPF ou CNPJ (se tiver)','cpf','text',docCli(c),false);
+ // Na edição, só o nome é obrigatório: cadastros antigos podem estar incompletos
  campo(f,'Endereço','endereco','text',c.endereco,!editCli);
  campo(f,'Bairro','bairro','text',c.bairro,false);
  campo(f,'Cidade','cidade','text',c.cidade,false);
@@ -736,8 +752,9 @@ function formCliente(){
  f.onsubmit=async e=>{
   e.preventDefault();
   const v=Object.fromEntries(new FormData(f));delete v[''];
-  const cpf=v.cpf.replace(/\D/g,'');v.bairro=v.bairro.trim();v.cidade=v.cidade.trim();v.observacao=v.observacao.replace(/\r\n/g,'\n').trim();
-  if(cpf.length!==11&&cpf.length!==14){$('#msg').textContent='Confira o documento: o CPF tem 11 números e o CNPJ tem 14.';return}
+  const doc=digitos(v.cpf),cpf=doc||(semCpf(c)?c.cpf:novaChave());v.bairro=v.bairro.trim();v.cidade=v.cidade.trim();v.observacao=v.observacao.replace(/\r\n/g,'\n').trim();
+  if(v.cpf.trim()&&![11,14].includes(doc.length)){$('#msg').textContent='Confira o documento: o CPF tem 11 números e o CNPJ tem 14. Se não tiver, deixe em branco.';return}
+  if(!editCli&&!doc&&f.dataset.avisado!==v.nome&&data.clientes.some(x=>mesmoNome(x.nome,v.nome))){f.dataset.avisado=v.nome;$('#msg').textContent='Já existe um cliente com este nome na lista. Se for outra pessoa, toque de novo em Cadastrar cliente.';return}
   if(cpf!==c.cpf&&data.clientes.some(x=>x.cpf===cpf)){$('#msg').textContent=editCli?'Esse CPF já pertence a outro cliente.':'Esse CPF já está cadastrado. Use Editar cadastro na lista abaixo.';return}
   if(editCli&&v.codigo&&data.clientes.some(x=>x.cpf!==c.cpf&&String(x.codigo)===String(Number(v.codigo)))){$('#msg').textContent='Esse código já pertence a outro cliente.';return}
   if(!ready){$('#msg').textContent='Aguarde os dados carregarem.';return}
@@ -747,7 +764,7 @@ function formCliente(){
   if(await(editCli?editarCliente(c,item,v):salvarCliente(item))){
    const salvo=data.clientes.find(x=>x.cpf===cpf)||{},faltou=(salvo.bairro||'')!==v.bairro||(salvo.cidade||'')!==v.cidade||(salvo.observacao||'')!==v.observacao;
    editCli=null;draw(true);
-   $('#msg').textContent=faltou?'Cliente salvo, mas a observação, o bairro ou a cidade não foram guardados: falta executar o texto atualizar-observacao no Supabase.':'Cliente salvo. Código: '+(salvo.codigo??'-')
+   $('#msg').textContent=faltou?'Cliente salvo, mas a observação, o bairro ou a cidade não foram guardados: falta executar o texto atualizar-cpf no Supabase.':'Cliente salvo. Código: '+(salvo.codigo??'-')
   }else b.disabled=false
  };
  return f
@@ -757,7 +774,7 @@ function telaClientes(v,full){
  if(old)[...v.children].forEach(c=>c!==old&&c.remove());else v.replaceChildren(f);
  const card=c=>{
   const venceu=proximo(c)<=hojeISO(),r=el('div','','item'+(venceu?' late':'')),d=el('div');
-  d.append(el('b',c.nome),el('small',c.codigo?'Código: '+c.codigo:''),el('small',c.parentesco?'Parentesco: '+c.parentesco:''),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`CPF ${c.cpf}${enderecoCompleto(c)?', '+enderecoCompleto(c):''}`));
+  d.append(el('b',c.nome),el('small',c.codigo?'Código: '+c.codigo:''),el('small',c.parentesco?'Parentesco: '+c.parentesco:''),el('small',[c.telefone,c.email].filter(Boolean).join(', ')),el('small',`${docTexto(c)}${enderecoCompleto(c)?', '+enderecoCompleto(c):''}`));
   if(c.nascimento)d.append(el('small','Nascimento: '+br(c.nascimento)));
   (c.filhos||[]).forEach(x=>d.append(el('small',`Criança: ${x.nome||'bebê'}${x.nascimento?', nascido(a) em '+br(x.nascimento):x.previsto?', parto previsto para '+br(x.previsto)+(nascFilho(x)?' (a data já passou, atualize o nascimento)':''):''}`)));
   const bebe=caçula(c);
@@ -795,9 +812,10 @@ async function editarCliente(antes,item,v){
  try{
   let r=await sb.rpc('editar_cliente',{doc:antes.cpf,c:{...item,codigo,ultimo_contato,cadastro}});
   if(r.error?.code==='PGRST202'){
-   if(item.cpf!==antes.cpf||codigo||ultimo_contato||cadastro)throw Error('para alterar CPF, código ou datas de contato e cadastro, falta executar o texto atualizar-observacao no Supabase');
+   if(item.cpf!==antes.cpf||codigo||ultimo_contato||cadastro)throw Error('para alterar CPF, código ou datas de contato e cadastro, falta executar o texto atualizar-cpf no Supabase');
    r=await sb.rpc('salvar_cliente',{c:item})
   }
+  if(r.error&&semCpf(item)&&/incompleto/.test(r.error.message))throw Error('para editar um cliente sem CPF, falta executar o texto atualizar-cpf no Supabase');
   if(r.error)throw r.error;
   await load();return true
  }catch(e){$('#msg').textContent='Não foi possível salvar: '+e.message;return false}
